@@ -68,6 +68,10 @@ export default async function ConsultantPage({ searchParams }: { searchParams: P
     .gte("work_date", from)
     .lte("work_date", to)
     .order("work_date", { ascending: false });
+  const {data: earnings,error: earningsError}=await supabase.from("period_earnings")
+    .select("earned,missing_minutes").eq("consultant_user_id",profile.user_id)
+    .order("start_date",{ascending:false}).limit(1).maybeSingle();
+  if(earningsError) throw new Error("No se pudo cargar el acumulado del período.");
   const { totalMinutes, days } = await getCurrentPeriodMetrics(profile.user_id);
   const closedSessionIds = (closedSessions ?? []).map((session) => session.id);
   const { data: closedActivities } = closedSessionIds.length
@@ -109,6 +113,11 @@ export default async function ConsultantPage({ searchParams }: { searchParams: P
         </div>
 
         <div className="mt-10 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+          <section className="rounded-2xl bg-[#b0bf12] p-5 text-black">
+            <h2 className="text-sm font-semibold">Mi pago acumulado del período</h2>
+            <p className="mt-2 text-2xl font-bold">{new Intl.NumberFormat("es-PE",{style:"currency",currency:"PEN"}).format(earnings?.earned??0)}</p>
+            {Number(earnings?.missing_minutes)>0 && <p className="mt-1 text-sm">Parcial. Faltan tarifas para {formatDeclaredMinutes(earnings!.missing_minutes)} horas.</p>}
+          </section>
           <DashboardMetric icon={Clock3} label="Horas acumuladas del período" value={formatDeclaredMinutes(totalMinutes)} />
           <DashboardMetric icon={CalendarDays} label="Días con asistencia del período" value={String(days)} />
           <DashboardMetric

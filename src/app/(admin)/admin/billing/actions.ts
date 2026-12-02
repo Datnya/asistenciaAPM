@@ -1,5 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { getLimaWorkDate } from "@/lib/attendance/lima";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth/guards";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
@@ -38,4 +39,35 @@ export async function editInvoice(form: FormData) {
   if (!data) return "La factura cambió. Actualiza la página antes de editarla.";
   revalidatePath("/admin/billing");
   return "";
+}
+
+export async function saveConsultantRate(form: FormData) {
+  await requireRole("admin");
+  const db = createAdminSupabaseClient();
+  const id = z.string().uuid().parse(form.get("consultant"));
+  const date = z.string().date().parse(form.get("effective"));
+  const rate = z.coerce.number().positive().max(99999999.99).multipleOf(0.01).parse(form.get("rate"));
+  const { data: profile } = await db.from("profiles").select("user_id").eq("user_id",id).eq("role","consultant").single();
+  if (!profile) throw new Error("Consultor no disponible.");
+  const {error} = await db.from("consultant_pay_rates").upsert({consultant_user_id:id,effective_from:date,rate});
+  if (error) throw new Error("No se pudo guardar la tarifa.");
+  revalidatePath("/consultant");
+  revalidatePath("/admin/billing");
+}
+
+export async function savePayment(form: FormData) {
+  await requireRole("admin");
+  const id = z.string().uuid().parse(form.get("period"));
+  const status = z.enum(["pending","paid"]).parse(form.get("status"));
+  const paid = status === "paid" ? z.string().date().parse(form.get("paid")) : null;
+  if (paid && paid > getLimaWorkDate()) throw new Error("Selecciona una fecha de pago real.");
+  const update = createAdminSupabaseClient().from("period_invoices")
+    .update({payment_status:status,paid_on:paid}).eq("period_id",id)
+    .eq("payment_status",String(form.get("previousStatus")))
+    ;
+  const previous = form.get("previousDate");
+  const {error,data} = await (previous ? update.eq("paid_on",String(previous)) : update.is("paid_on",null)).select("period_id").maybeSingle();
+  if (error) throw new Error("No se pudo guardar el pago.");
+  if (!data) throw new Error("Actualiza la página para revisar el pago.");
+  revalidatePath("/admin/billing");
 }
