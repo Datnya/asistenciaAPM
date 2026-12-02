@@ -1,3 +1,5 @@
+import { cookies } from "next/headers";
+import { DashboardLayout } from "@/components/shared/dashboard-layout";
 import type { ReactNode } from "react";
 
 import { AdminNavigation } from "@/components/admin/admin-navigation";
@@ -11,30 +13,12 @@ export default async function AdminLayout({ children }: Readonly<{ children: Rea
   const { profile } = await requireRole("admin");
   const fullName = `${profile.first_name} ${profile.last_name}`.trim();
 
+  const initialOpen = (await cookies()).get("apm_sidebar")?.value !== "closed";
   return (
-    <div className="min-h-svh bg-[#f8f9fb] font-login text-[#0b0b0d]">
-      <header className="sticky top-0 z-30 h-20 border-b border-[#eceef1] bg-white/95 backdrop-blur">
-        <div className="flex h-full items-center justify-between px-4 sm:px-6 lg:px-8">
-          <DashboardBrand />
-          <AdminUserMenu
-            avatarPath={profile.avatar_path}
-            fullName={fullName}
-            userId={profile.user_id}
-          />
-        </div>
-      </header>
-
-      <div className="mx-auto flex min-h-[calc(100svh-5rem)] w-full">
-        <aside className="hidden w-[268px] shrink-0 border-r border-[#eceef1] bg-white px-2 py-10 lg:block">
-          <AdminNavigation />
-        </aside>
-        <div className="min-w-0 flex-1">
-          <div className="border-b border-[#eceef1] bg-white px-4 py-2 lg:hidden">
-            <AdminNavigation mobile />
-          </div>
-          {children}
-        </div>
-      </div>
-    </div>
+    <DashboardLayout initialOpen={initialOpen} brand={<DashboardBrand />}
+      userMenu={<AdminUserMenu avatarPath={profile.avatar_path} fullName={fullName} userId={profile.user_id} />}
+      navigation={<AdminNavigation />} mobileNavigation={<AdminNavigation mobile />}>
+      {children}
+    </DashboardLayout>
   );
 }
